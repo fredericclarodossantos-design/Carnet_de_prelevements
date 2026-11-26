@@ -1,0 +1,13 @@
+INSTALLER LE CARNET SUR TELEPHONE (gratuit)
+
+1. Hebergez ce dossier sur une page web en HTTPS. Le plus simple : Netlify Drop
+   (app.netlify.com/drop) -> glissez-deposez le dossier, vous obtenez une adresse.
+   (Alternative : GitHub Pages.)
+2. Ouvrez l'adresse sur le telephone.
+   - iPhone : Safari -> Partager -> "Sur l'ecran d'accueil".
+   - Android : Chrome -> menu -> "Installer l'application".
+3. L'icone apparait ; l'outil s'ouvre en plein ecran et marche hors ligne
+   apres la premiere ouverture.
+
+Les donnees restent sur l'appareil (pas de synchronisation telephone/ordinateur).
+Pour mettre a jour : remplacez les fichiers et changez la version dans sw.js (carnet-v2).
