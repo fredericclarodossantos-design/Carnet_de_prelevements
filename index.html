@@ -288,7 +288,7 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
     <section class="card summary" aria-label="Bilan par liste">
       <div class="sum-top">
         <div class="sum-count"><span id="sum-total">0</span><small>prélèvements</small></div>
-        <div class="sum-actions"><button type="button" class="btn" id="btn-plan">Plan du bien</button><button type="button" class="btn btn-primary" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button><button type="button" class="btn btn-primary" id="btn-lot2">⚡ Lot de 2 (sol PVC + colle)</button><button type="button" class="btn" id="btn-export">Exporter en Excel</button><button type="button" class="btn btn-primary" id="btn-bordereau">Fichier Excel labo</button><button type="button" class="btn" id="btn-bak">Sauvegarde (fichier)</button><button type="button" class="btn" id="btn-restore">Restaurer</button><input type="file" id="file-restore" accept=".json,.txt,application/json,text/plain" hidden></div>
+        <div class="sum-actions"><button type="button" class="btn" id="btn-plan">Plan du bien</button><button type="button" class="btn btn-primary" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button><button type="button" class="btn btn-primary" id="btn-lot2">⚡ Lot de 2 (sol PVC + colle)</button><button type="button" class="btn btn-primary" id="btn-lot1">⚡ Lot de 1 (plaque anti-vibratile)</button><button type="button" class="btn" id="btn-export">Exporter en Excel</button><button type="button" class="btn btn-primary" id="btn-bordereau">Fichier Excel labo</button><button type="button" class="btn" id="btn-bak">Sauvegarde (fichier)</button><button type="button" class="btn" id="btn-restore">Restaurer</button><input type="file" id="file-restore" accept=".json,.txt,application/json,text/plain" hidden></div>
       </div>
       <ul class="legend" id="legend"></ul>
     </section>
@@ -439,6 +439,16 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
   <div class="plan-tools"><button type="button" class="btn" id="d3-iso">Vue 3D</button><button type="button" class="btn" id="d3-top">Vue du dessus</button>
     <label class="plan-op"><input type="checkbox" id="d3-cut"> Coupe (murs à 1,2 m)</label></div>
   <div class="plan-wrap"><canvas id="d3-cv"></canvas></div>
+</dialog>
+<dialog id="dlg-lot1" aria-labelledby="lot1-title">
+  <div class="dlg-h"><h2 id="lot1-title">Lot de 1 : plaque anti-vibratile</h2></div>
+  <div class="dlg-b">
+    <p class="hint">Crée : Plaques anti-vibratiles · Plaques souples bitumineuses anti-vibratiles.</p>
+    <label class="fld full"><span>Local / pièce</span><input type="text" id="lot1-loc" placeholder="choisir ou saisir"></label>
+    <div class="pickbar" id="lot1-loc-p"></div>
+    <p class="hint" id="lot1-info"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="lot1-close">Annuler</button><button type="button" class="btn btn-primary" id="lot1-ok">Créer</button></div>
 </dialog>
 <dialog id="dlg-lot2" aria-labelledby="lot2-title">
   <div class="dlg-h"><h2 id="lot2-title">Lot de 2 prélèvements (sol)</h2></div>
@@ -2448,6 +2458,27 @@ function lot2Create(){
 $('#btn-lot2').addEventListener('click',lot2Open);
 $('#lot2-close').addEventListener('click',()=>dlgLot2.close());
 $('#lot2-ok').addEventListener('click',lot2Create);
+
+const dlgLot1=$('#dlg-lot1');
+function lot1Open(){
+  const m=active();if(!m){toast('Ouvrez d’abord un dossier.');return;}
+  $('#lot1-loc').value=fe['local'].value.trim();
+  lotChips($('#lot1-loc-p'),$('#lot1-loc'),['Chaufferie','Local technique','Sous-sol','Entrée','Séjour','Cuisine','Chambre 1','Couloir','WC']);
+  $('#lot1-info').textContent='Numéro : '+nextNum(m.prelevements)+'.';
+  dlgLot1.showModal();
+}
+function lot1Create(){
+  const m=active();if(!m)return;
+  const bat=fe['batiment'].value.trim(),niv=fe['niveau'].value.trim(),comp='Plaques anti-vibratiles';
+  const num=nextNum(m.prelevements);
+  m.prelevements.push({id:uid(),num,date:m.date||todayISO(),batiment:bat,niveau:niv,local:$('#lot1-loc').value.trim(),zone:'',composant:comp,materiau:'Plaques souples bitumineuses anti-vibratiles',couche:'',nbc:'',liste:listeAuto(m,comp),eval:'',photo:'',obs:''});
+  dlgLot1.close();persist(m);
+  resetForNew({date:m.date,batiment:bat,niveau:niv,local:''});render();
+  toast('Prélèvement '+num+' créé');
+}
+$('#btn-lot1').addEventListener('click',lot1Open);
+$('#lot1-close').addEventListener('click',()=>dlgLot1.close());
+$('#lot1-ok').addEventListener('click',lot1Create);
 
 /* ---------- Modèles de logement ---------- */
 const dlgMod=$('#dlg-mod');
