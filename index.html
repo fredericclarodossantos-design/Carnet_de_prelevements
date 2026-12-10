@@ -288,7 +288,7 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
     <section class="card summary" aria-label="Bilan par liste">
       <div class="sum-top">
         <div class="sum-count"><span id="sum-total">0</span><small>prélèvements</small></div>
-        <div class="sum-actions"><button type="button" class="btn" id="btn-plan">Plan du bien</button><button type="button" class="btn btn-primary" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button><button type="button" class="btn btn-primary" id="btn-lot2">⚡ Lot de 2 (sol PVC + colle)</button><button type="button" class="btn btn-primary" id="btn-lot1">⚡ Lot de 1 (plaque anti-vibratile)</button><button type="button" class="btn" id="btn-export">Exporter en Excel</button><button type="button" class="btn btn-primary" id="btn-bordereau">Fichier Excel labo</button><button type="button" class="btn" id="btn-bak">Sauvegarde (fichier)</button><button type="button" class="btn" id="btn-restore">Restaurer</button><input type="file" id="file-restore" accept=".json,.txt,application/json,text/plain" hidden></div>
+        <div class="sum-actions"><button type="button" class="btn" id="btn-plan">Plan du bien</button><button type="button" class="btn btn-primary" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button><button type="button" class="btn btn-primary" id="btn-lot2">⚡ Lot de 2 (sol PVC + colle)</button><button type="button" class="btn btn-primary" id="btn-lot1">⚡ Lot de 1 (plaque anti-vibratile)</button><button type="button" class="btn btn-primary" id="btn-lotf">⚡ Lot de 1 (colle de faïence)</button><button type="button" class="btn" id="btn-export">Exporter en Excel</button><button type="button" class="btn btn-primary" id="btn-bordereau">Fichier Excel labo</button><button type="button" class="btn" id="btn-bak">Sauvegarde (fichier)</button><button type="button" class="btn" id="btn-restore">Restaurer</button><input type="file" id="file-restore" accept=".json,.txt,application/json,text/plain" hidden></div>
       </div>
       <ul class="legend" id="legend"></ul>
     </section>
@@ -439,6 +439,16 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
   <div class="plan-tools"><button type="button" class="btn" id="d3-iso">Vue 3D</button><button type="button" class="btn" id="d3-top">Vue du dessus</button>
     <label class="plan-op"><input type="checkbox" id="d3-cut"> Coupe (murs à 1,2 m)</label></div>
   <div class="plan-wrap"><canvas id="d3-cv"></canvas></div>
+</dialog>
+<dialog id="dlg-lotf" aria-labelledby="lotf-title">
+  <div class="dlg-h"><h2 id="lotf-title">Lot de 1 : colle de faïence</h2></div>
+  <div class="dlg-b">
+    <p class="hint">Crée : Faïence / carrelage collé · Colle de faïence (Colle).</p>
+    <label class="fld full"><span>Local / pièce</span><input type="text" id="lotf-loc" placeholder="choisir ou saisir"></label>
+    <div class="pickbar" id="lotf-loc-p"></div>
+    <p class="hint" id="lotf-info"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="lotf-close">Annuler</button><button type="button" class="btn btn-primary" id="lotf-ok">Créer</button></div>
 </dialog>
 <dialog id="dlg-lot1" aria-labelledby="lot1-title">
   <div class="dlg-h"><h2 id="lot1-title">Lot de 1 : plaque anti-vibratile</h2></div>
@@ -2479,6 +2489,27 @@ function lot1Create(){
 $('#btn-lot1').addEventListener('click',lot1Open);
 $('#lot1-close').addEventListener('click',()=>dlgLot1.close());
 $('#lot1-ok').addEventListener('click',lot1Create);
+
+const dlgLotf=$('#dlg-lotf');
+function lotfOpen(){
+  const m=active();if(!m){toast('Ouvrez d’abord un dossier.');return;}
+  $('#lotf-loc').value=fe['local'].value.trim();
+  lotChips($('#lotf-loc-p'),$('#lotf-loc'),['Cuisine','Salle de bains','WC','Salle d’eau','Entrée','Séjour']);
+  $('#lotf-info').textContent='Numéro : '+nextNum(m.prelevements)+'.';
+  dlgLotf.showModal();
+}
+function lotfCreate(){
+  const m=active();if(!m)return;
+  const bat=fe['batiment'].value.trim(),niv=fe['niveau'].value.trim(),comp='Faïence / carrelage collé';
+  const num=nextNum(m.prelevements);
+  m.prelevements.push({id:uid(),num,date:m.date||todayISO(),batiment:bat,niveau:niv,local:$('#lotf-loc').value.trim(),zone:'',composant:comp,materiau:'Colle de faïence',couche:'Colle',nbc:'',liste:listeAuto(m,comp),eval:'',photo:'',obs:''});
+  dlgLotf.close();persist(m);
+  resetForNew({date:m.date,batiment:bat,niveau:niv,local:''});render();
+  toast('Prélèvement '+num+' créé');
+}
+$('#btn-lotf').addEventListener('click',lotfOpen);
+$('#lotf-close').addEventListener('click',()=>dlgLotf.close());
+$('#lotf-ok').addEventListener('click',lotfCreate);
 
 /* ---------- Modèles de logement ---------- */
 const dlgMod=$('#dlg-mod');
