@@ -339,6 +339,7 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
           <div class="f-actions">
             <button type="submit" class="btn btn-primary" id="btn-save">Enregistrer et suivant</button>
             <button type="button" class="btn" id="btn-cancel" hidden>Annuler</button>
+            <button type="button" class="btn" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button>
           </div>
         </form>
       </section>
@@ -392,6 +393,7 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
     <label class="btn photo-btn">Galerie<input type="file" id="plan-gal" accept="image/*" hidden></label>
     <label class="plan-op">Largeur totale <input type="text" id="plan-width" inputmode="decimal" value="7" style="width:3.2em;min-height:36px"> m</label>
     <span class="plan-sep"></span>
+    <button type="button" class="btn" id="plan-mod">🏠 Modèles</button>
     <button type="button" class="btn" id="plan-3d">🧊 Vue 3D</button>
     <button type="button" class="btn" id="plan-ia">✨ Plan par IA</button>
     <button type="button" class="btn" data-mode="free" aria-pressed="false">✏️ Dessin libre</button>
@@ -438,6 +440,30 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
   <div class="plan-tools"><button type="button" class="btn" id="d3-iso">Vue 3D</button><button type="button" class="btn" id="d3-top">Vue du dessus</button>
     <label class="plan-op"><input type="checkbox" id="d3-cut"> Coupe (murs à 1,2 m)</label></div>
   <div class="plan-wrap"><canvas id="d3-cv"></canvas></div>
+</dialog>
+<dialog id="dlg-lot" aria-labelledby="lot-title">
+  <div class="dlg-h"><h2 id="lot-title">Lot de 6 prélèvements</h2></div>
+  <div class="dlg-b">
+    <p class="hint">Crée d’un coup 6 prélèvements d’enduit / peinture :<br>• 1-2 Mur / cloison, pièce sèche • 3 Plafond, pièce sèche<br>• 4-5 Mur / cloison, pièce humide • 6 Plafond, pièce humide</p>
+    <label class="fld full"><span>Pièce sèche</span><input type="text" id="lot-sec" value="Entrée"></label>
+    <div class="pickbar" id="lot-sec-p"></div>
+    <label class="fld full"><span>Pièce humide</span><input type="text" id="lot-hum" value="Cuisine"></label>
+    <div class="pickbar" id="lot-hum-p"></div>
+    <label class="fld"><span>Matériau</span><input type="text" id="lot-mat" value="Enduit / peinture"></label>
+    <label class="fld"><span>Couche</span><input type="text" id="lot-cou" value="Peinture + enduit"></label>
+    <p class="hint" id="lot-info"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="lot-close">Annuler</button><button type="button" class="btn btn-primary" id="lot-ok">Créer les 6</button></div>
+</dialog>
+<dialog id="dlg-mod" aria-labelledby="mod-title">
+  <div class="dlg-h"><h2 id="mod-title">Modèles de logement</h2></div>
+  <div class="dlg-b">
+    <p class="hint">Remplace le plan actuel par un logement type (entrée, séjour, cuisine, SDB, WC, chambres). Ajustez ensuite les murs, portes et noms.</p>
+    <button type="button" class="btn btn-primary" data-mod="1">T2 : 1 chambre</button>
+    <button type="button" class="btn btn-primary" data-mod="2">T3 : 2 chambres</button>
+    <button type="button" class="btn btn-primary" data-mod="3">T4 : 3 chambres</button>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="mod-close">Fermer</button></div>
 </dialog>
 <dialog id="dlg-ia" aria-labelledby="ia-title">
   <div class="dlg-h"><h2 id="ia-title">Plan par IA (Gemini)</h2></div>
@@ -2352,6 +2378,89 @@ $('#d3-png').addEventListener('click',async()=>{
   deliver(blob,'PLAN3D-'+slug(m.ref||'dossier')+'.png','Vue 3D enregistrée');
 });
 
+
+/* ---------- Lot de 6 prélèvements ---------- */
+const dlgLot=$('#dlg-lot');
+function lotChips(box,input,list){
+  box.innerHTML='';
+  list.forEach(n=>{const b=document.createElement('button');b.type='button';b.className='pick';b.textContent=n;
+    b.addEventListener('click',()=>{input.value=n;});box.appendChild(b);});
+}
+function lotOpen(){
+  const m=active();if(!m){toast('Ouvrez d’abord un dossier.');return;}
+  lotChips($('#lot-sec-p'),$('#lot-sec'),['Entrée','Séjour','Chambre 1','Chambre 2','Chambre 3','Couloir','Dégagement','Dressing']);
+  lotChips($('#lot-hum-p'),$('#lot-hum'),['Cuisine','Salle de bains','WC','Salle d’eau','Buanderie']);
+  const n=nextNum(m.prelevements);
+  $('#lot-info').textContent='Numérotation à partir de '+n+'. Niveau et bâtiment repris du formulaire.';
+  dlgLot.showModal();
+}
+function lotCreate(){
+  const m=active();if(!m)return;
+  const sec=$('#lot-sec').value.trim()||'Entrée',hum=$('#lot-hum').value.trim()||'Cuisine';
+  const mat=$('#lot-mat').value.trim(),cou=$('#lot-cou').value.trim();
+  const bat=fe['batiment'].value.trim(),niv=fe['niveau'].value.trim();
+  const plan6=[['Mur / cloison',sec],['Mur / cloison',sec],['Plafond',sec],['Mur / cloison',hum],['Mur / cloison',hum],['Plafond',hum]];
+  const nums=[];
+  plan6.forEach(([comp,loc])=>{
+    const num=nextNum(m.prelevements);nums.push(num);
+    m.prelevements.push({id:uid(),num,date:m.date||todayISO(),batiment:bat,niveau:niv,local:loc,zone:'',composant:comp,materiau:mat,couche:cou,nbc:'',liste:listeAuto(m,comp),eval:'',photo:'',obs:''});
+  });
+  dlgLot.close();
+  persist(m);
+  resetForNew({date:m.date,batiment:bat,niveau:niv,local:''});
+  render();
+  toast('6 prélèvements créés ('+nums[0]+' à '+nums[5]+')');
+}
+$('#btn-lot').addEventListener('click',lotOpen);
+$('#lot-close').addEventListener('click',()=>dlgLot.close());
+$('#lot-ok').addEventListener('click',lotCreate);
+
+/* ---------- Modèles de logement ---------- */
+const dlgMod=$('#dlg-mod');
+function modeleLogement(n){
+  const cw=n===1?3.8:n===2?3.2:3.0,W=Math.round((n*cw+3.6)*10)/10,sx=n===1?4.4:n===2?6.0:7.0;
+  const H1=3.8,H2=5.2,H3=8.4,walls=[],open=[],rooms=[];
+  let id=0;
+  const wl=(x1,y1,x2,y2,t)=>{walls.push({id:'w'+(++id),x1,y1,x2,y2,t:t||0.1});return id-1;};
+  const op=(wi,type,t,w,flip)=>open.push({id:'o'+(open.length+1),type,wall:walls[wi].id,t,w,flip:!!flip});
+  const wN=wl(0,0,W,0,0.2),wE=wl(W,0,W,H3,0.2),wS=wl(0,H3,W,H3,0.2),wW=wl(0,0,0,H3,0.2);
+  const wH1=wl(0,H1,W,H1);
+  const wH2=wl(0,H2,W,H2);
+  const wSC=wl(sx,0,sx,H1);
+  const walls3=[];
+  for(let i=1;i<=n;i++){const x=i*cw;walls3.push(wl(x,H2,x,H3));}
+  const xs=n*cw+2.2;
+  const wSW=wl(xs,H2,xs,H3);
+  const wWC=wl(xs,6.8,W,6.8);
+  // pièces
+  rooms.push({id:'r1',x:sx/2,y:H1/2,name:'Séjour'},{id:'r2',x:(sx+W)/2,y:H1/2,name:'Cuisine'},{id:'r3',x:W/2,y:(H1+H2)/2,name:'Entrée'});
+  for(let i=0;i<n;i++)rooms.push({id:'r'+(4+i),x:i*cw+cw/2,y:(H2+H3)/2,name:'Chambre '+(i+1)});
+  rooms.push({id:'r20',x:n*cw+1.1,y:(H2+H3)/2,name:'SDB'},{id:'r21',x:xs+0.7,y:6.0,name:'WC'},{id:'r22',x:xs+0.7,y:7.6,name:'Placard'});
+  // ouvertures
+  op(wW,'door',(4.5)/H3,0.9,true);
+  op(wH1,'door',1.2/W,0.9,true);
+  op(wH1,'door',(W-1.0)/W,0.9,true);
+  op(wN,'window',1.2/W,1.4);op(wN,'window',(sx-1.4)/W,1.4);op(wN,'window',(sx+(W-sx)/2)/W,1.2);
+  for(let i=0;i<n;i++){op(wH2,'door',(i*cw+0.7)/W,0.9,false);op(wS,'window',(i*cw+cw/2)/W,1.2);}
+  op(wH2,'door',(n*cw+0.6)/W,0.8,false);
+  op(wH2,'door',(xs+0.7)/W,0.8,false);
+  op(wS,'window',(n*cw+1.1)/W,0.6);
+  op(wS,'window',(xs+0.7)/W,0.5);
+  return {walls,open,rooms,W};
+}
+function modeleApply(n){
+  if(!active()){toast('Ouvrez d’abord un dossier.');return;}
+  const g=modeleLogement(n);
+  iaApply(g);
+  const p=plan();p.totalW=g.W;const nom=n===1?'T2':n===2?'T3':'T4';
+  $('#plan-width').value=String(g.W).replace('.',',');
+  planFit();planDraw();planSave();
+  dlgMod.close();
+  toast('Modèle '+nom+' ('+n+' chambre'+(n>1?'s':'')+') créé');
+}
+$('#plan-mod').addEventListener('click',()=>dlgMod.showModal());
+$('#mod-close').addEventListener('click',()=>dlgMod.close());
+dlgMod.querySelectorAll('[data-mod]').forEach(b=>b.addEventListener('click',()=>modeleApply(+b.dataset.mod)));
 $('#btn-plan').addEventListener('click',planOpen);
 $('#plan-close').addEventListener('click',()=>{dlgPlan.close();render();});
 $$('#dlg-plan [data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
