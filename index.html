@@ -288,7 +288,7 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
     <section class="card summary" aria-label="Bilan par liste">
       <div class="sum-top">
         <div class="sum-count"><span id="sum-total">0</span><small>prélèvements</small></div>
-        <div class="sum-actions"><button type="button" class="btn" id="btn-plan">Plan du bien</button><button type="button" class="btn btn-primary" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button><button type="button" class="btn btn-primary" id="btn-lot2">⚡ Lot de 2 (sol PVC + colle)</button><button type="button" class="btn btn-primary" id="btn-lot1">⚡ Lot de 1 (plaque anti-vibratile)</button><button type="button" class="btn btn-primary" id="btn-lotf">⚡ Lot de 1 (colle de faïence)</button><button type="button" class="btn" id="btn-export">Exporter en Excel</button><button type="button" class="btn btn-primary" id="btn-bordereau">Fichier Excel labo</button><button type="button" class="btn" id="btn-bak">Sauvegarde (fichier)</button><button type="button" class="btn" id="btn-restore">Restaurer</button><input type="file" id="file-restore" accept=".json,.txt,application/json,text/plain" hidden></div>
+        <div class="sum-actions"><button type="button" class="btn btn-primary" id="btn-chain">📷 Photos à la chaîne</button><button type="button" class="btn" id="btn-plan">Plan du bien</button><button type="button" class="btn btn-primary" id="btn-lot">⚡ Lot de 6 (enduit / peinture)</button><button type="button" class="btn btn-primary" id="btn-lot2">⚡ Lot de 2 (sol PVC + colle)</button><button type="button" class="btn btn-primary" id="btn-lot1">⚡ Lot de 1 (plaque anti-vibratile)</button><button type="button" class="btn btn-primary" id="btn-lotf">⚡ Lot de 1 (colle de faïence)</button><button type="button" class="btn" id="btn-export">Exporter en Excel</button><button type="button" class="btn btn-primary" id="btn-bordereau">Fichier Excel labo</button><button type="button" class="btn" id="btn-bak">Sauvegarde (fichier)</button><button type="button" class="btn" id="btn-restore">Restaurer</button><input type="file" id="file-restore" accept=".json,.txt,application/json,text/plain" hidden></div>
       </div>
       <ul class="legend" id="legend"></ul>
     </section>
@@ -439,6 +439,18 @@ dialog.plan-dlg[open]{display:flex;flex-direction:column}
   <div class="plan-tools"><button type="button" class="btn" id="d3-iso">Vue 3D</button><button type="button" class="btn" id="d3-top">Vue du dessus</button>
     <label class="plan-op"><input type="checkbox" id="d3-cut"> Coupe (murs à 1,2 m)</label></div>
   <div class="plan-wrap"><canvas id="d3-cv"></canvas></div>
+</dialog>
+<dialog id="dlg-chain" aria-labelledby="chain-title">
+  <div class="dlg-h"><h2 id="chain-title">Photos à la chaîne</h2></div>
+  <div class="dlg-b">
+    <p class="hint" id="chain-count"></p>
+    <div class="tag" id="chain-num" style="font-size:2rem;text-align:center"></div>
+    <p id="chain-lab" style="text-align:center;font-weight:600;margin:6px 0"></p>
+    <p class="hint" id="chain-loc" style="text-align:center"></p>
+    <label class="btn btn-primary photo-btn" style="display:block;text-align:center;font-size:1.3rem;padding:26px 10px;min-height:90px">📷 Prendre la photo<input type="file" id="chain-cam" accept="image/*" capture="environment" hidden></label>
+    <p class="hint" id="chain-last" style="text-align:center"></p>
+  </div>
+  <div class="dlg-f"><button type="button" class="btn" id="chain-skip">Passer</button><button type="button" class="btn" id="chain-close">Terminer</button></div>
 </dialog>
 <dialog id="dlg-lotf" aria-labelledby="lotf-title">
   <div class="dlg-h"><h2 id="lotf-title">Lot de 1 : colle de faïence</h2></div>
@@ -2510,6 +2522,50 @@ function lotfCreate(){
 $('#btn-lotf').addEventListener('click',lotfOpen);
 $('#lotf-close').addEventListener('click',()=>dlgLotf.close());
 $('#lotf-ok').addEventListener('click',lotfCreate);
+
+/* ---------- Photos à la chaîne ---------- */
+const dlgChain=$('#dlg-chain');
+const chain={skip:new Set(),cur:null};
+function chainNext(){
+  const m=active();if(!m)return null;
+  return m.prelevements.find(s=>!s.photo&&!chain.skip.has(s.id))||null;
+}
+function chainShow(){
+  const m=active();const s=chainNext();chain.cur=s;
+  if(!s){
+    const left=m?m.prelevements.filter(x=>!x.photo).length:0;
+    dlgChain.close();
+    toast(left?'Fin de la série ('+left+' sans photo, passé'+(left>1?'s':'')+')':'Toutes les photos sont prises');
+    return;
+  }
+  const todo=m.prelevements.filter(x=>!x.photo).length;
+  $('#chain-count').textContent=todo+' prélèvement'+(todo>1?'s':'')+' sans photo';
+  $('#chain-num').textContent=s.num;
+  $('#chain-lab').textContent=[s.composant,s.materiau].filter(Boolean).join(' · ')+(s.couche?' ('+s.couche+')':'');
+  $('#chain-loc').textContent=[s.niveau,s.local,s.zone].filter(Boolean).join(' · ');
+}
+function chainOpen(){
+  const m=active();if(!m){toast('Ouvrez d’abord un dossier.');return;}
+  if(!m.prelevements.length){toast('Aucun prélèvement dans ce dossier.');return;}
+  chain.skip=new Set();$('#chain-last').textContent='';
+  if(!m.prelevements.some(x=>!x.photo)){toast('Tous les prélèvements ont déjà une photo.');return;}
+  chainShow();if(chain.cur)dlgChain.showModal();
+}
+async function chainPhoto(file){
+  const m=active(),s=chain.cur;if(!file||!m||!s)return;
+  let blob;try{blob=await shrink(file);}catch(e){blob=null;}
+  if(!blob){toast('Photo illisible. Reprenez-la.');return;}
+  const name=slug(m.ref||'dossier')+'-'+slug(s.num)+'.jpg';
+  await photoPut(s.id,blob);
+  s.photo=name;persist(m);
+  deliver(blob,name,'Photo '+s.num);
+  $('#chain-last').textContent='✔ '+s.num+' enregistrée';
+  chainShow();
+}
+$('#btn-chain').addEventListener('click',chainOpen);
+$('#chain-cam').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';chainPhoto(f);});
+$('#chain-skip').addEventListener('click',()=>{if(chain.cur)chain.skip.add(chain.cur.id);chainShow();});
+$('#chain-close').addEventListener('click',()=>dlgChain.close());
 
 /* ---------- Modèles de logement ---------- */
 const dlgMod=$('#dlg-mod');
