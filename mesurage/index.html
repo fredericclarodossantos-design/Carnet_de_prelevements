@@ -33,6 +33,14 @@ input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid var
 .zone .zlab{grid-column:1/3}.zone .zt{grid-column:3}.zone .zx{grid-column:4}
 .zone.ann{grid-template-columns:1.2fr 1fr 1fr 80px 34px;border-top:0;padding-top:0}
 .err{color:var(--red)}
+.wall{display:grid;grid-template-columns:22px 1fr 1.25fr 58px 30px;gap:5px;align-items:center;margin-top:5px}
+.wall b{color:var(--pri);text-align:center}
+.wall .ret{grid-column:3/5;font-size:12.5px;color:var(--mut)}
+.wall input,.wall select{padding:7px 5px;font-size:15px}
+.zone.murs{grid-template-columns:1fr 1fr 34px;background:#f7fafd;border:1px solid var(--line);border-radius:10px;padding:8px}
+.zone.murs .zlab{grid-column:1/3}
+.prev{grid-column:1/-1;text-align:center}
+.prev svg{width:100%;max-height:170px}
 .zone input,.zone select{padding:7px 5px;font-size:15px}
 .zone .zl{grid-column:1/-1;display:flex;gap:5px;font-size:12px;color:var(--mut)}
 .zs{font-size:13px;color:var(--mut);text-align:right;grid-column:1/-1;margin-top:-2px}
@@ -108,6 +116,7 @@ const TYPES={
  rect:{n:'Rectangle L×l',p:['L (m)','l (m)',null]},
  tri:{n:'Triangle base×h÷2',p:['base (m)','hauteur (m)',null]},
  tri3:{n:'Triangle 3 côtés',p:['côté 1','côté 2','côté 3']},
+ murs:{n:'Tour des murs',p:[]},
  trap:{n:'Trapèze',p:['grande base','petite base','hauteur']}
 };
 function zoneErr(z){
@@ -115,7 +124,48 @@ function zoneErr(z){
   if(t==='tri3'&&!isNaN(a)&&!isNaN(b)&&!isNaN(c)&&(a+b<=c||a+c<=b||b+c<=a))return 'triangle impossible';
   return '';
 }
+function turnDeg(w){
+  const r=w.r||'D90';
+  if(r==='X'||r==='Y'){const v=num(w.deg);return isNaN(v)?NaN:(r==='X'?-v:v)}
+  const d=parseInt(r.slice(1),10);return r[0]==='D'?-d:d;
+}
+function polyCalc(z){
+  let W=(z.w||[]).slice();
+  while(W.length&&String(W[W.length-1].l||'').trim()==='')W.pop();
+  const pts=[[0,0]];let x=0,y=0,hd=0,complete=W.length>=3;
+  for(let i=0;i<W.length;i++){
+    const L=num(W[i].l);
+    if(isNaN(L)){complete=false;break}
+    x+=L*Math.cos(hd*Math.PI/180);y+=L*Math.sin(hd*Math.PI/180);pts.push([x,y]);
+    if(i<W.length-1){const t=turnDeg(W[i]);if(isNaN(t)){complete=false;break}hd+=t}
+  }
+  if(pts.length<W.length+1)complete=false;
+  let area=0,gap=null;
+  if(complete){
+    const n=W.length;
+    for(let i=0;i<n;i++){const a=pts[i],b=pts[(i+1)%n];area+=a[0]*b[1]-b[0]*a[1]}
+    area=Math.abs(area)/2;gap=Math.hypot(pts[n][0]-pts[0][0],pts[n][1]-pts[0][1]);
+  }
+  return {area,gap,pts,complete,n:W.length};
+}
+function wallsDesc(z){
+  return (z.w||[]).filter(w=>String(w.l||'').trim()!=='').map((w,i)=>String.fromCharCode(65+i)+'='+w.l+((w.r&&w.r!=='D90')?' ('+(w.r==='X'||w.r==='Y'?(w.r==='X'?'D':'G')+w.deg:w.r.slice(1)+w.r[0])+')':'')).join(' ; ');
+}
+function dims(z){return (z.t==='murs')?[wallsDesc(z),'','']:[z.a,z.b,z.c||'']}
+function polySVG(c){
+  if(c.pts.length<2)return '';
+  const xs=c.pts.map(p=>p[0]),ys=c.pts.map(p=>p[1]);
+  const minx=Math.min(...xs),maxx=Math.max(...xs),miny=Math.min(...ys),maxy=Math.max(...ys);
+  const w=Math.max(maxx-minx,.5),hh=Math.max(maxy-miny,.5),m=Math.max(w,hh)*.12;
+  const X=v=>(v-minx).toFixed(3),Y=v=>(maxy-v).toFixed(3);
+  const d=c.pts.map((p,i)=>(i?'L':'M')+X(p[0])+' '+Y(p[1])).join(' ')+(c.complete?' Z':'');
+  const fs=(Math.max(w,hh)*.07).toFixed(3);
+  let lab='';
+  for(let i=0;i<c.pts.length-1;i++){const a=c.pts[i],b=c.pts[i+1];lab+=`<text x="${X((a[0]+b[0])/2)}" y="${Y((a[1]+b[1])/2)}" font-size="${fs}" fill="#1f4e79" text-anchor="middle" font-weight="700">${String.fromCharCode(65+i)}</text>`}
+  return `<svg viewBox="${-m} ${-m} ${w+2*m} ${hh+2*m}"><path d="${d}" fill="${c.complete?'#1f4e7922':'none'}" stroke="#1f4e79" stroke-width="${(Math.max(w,hh)*.012).toFixed(3)}"/><circle cx="${X(0)}" cy="${Y(0)}" r="${(Math.max(w,hh)*.02).toFixed(3)}" fill="#b3261e"/>${lab}</svg>`;
+}
 function zoneRaw(z){
+  if(z.t==='murs')return polyCalc(z).area;
   const t=z.t||'rect',a=num(z.a),b=num(z.b),c=num(z.c);
   if(isNaN(a)||isNaN(b))return 0;
   if(t==='rect')return a*b;
@@ -200,6 +250,7 @@ function pieceHTML(d,p){
     <div class="warn" data-pw></div>
     <div class="row noprint">
       <button class="btn" data-act="addZ">＋ Mesure</button>
+      <button class="btn f" data-act="addMurs">＋ Tour des murs</button>
       <button class="btn" data-act="addTri">＋ Triangle (mur oblique)</button>
       <button class="btn" data-act="addPan">− Pan coupé</button>
       <button class="btn" data-act="addDed">− Gaine / déduction</button>
@@ -209,11 +260,29 @@ function pieceHTML(d,p){
     </div>
   </div>`;
 }
+const ROPTS=[90,45,135,60,120,30,150].flatMap(a=>[['D'+a,a+'° à droite'],['G'+a,a+'° à gauche']]).concat([['X','Autre angle, droite'],['Y','Autre angle, gauche']]);
+function mursHTML(z){
+  const W=z.w||[];
+  return `<div class="zone murs" data-z="${z.id}">
+    <input class="zlab" data-zf="l" value="${esc(z.l)}" placeholder="Pièce / local (tour des murs)">
+    <button class="x zx" data-act="delZ" style="grid-column:3">×</button>
+    <div class="hint" style="grid-column:1/-1;margin:0">Faites le tour de la pièce dans un sens : longueur du mur, puis le virage au coin (à droite ou à gauche). Entrée = mur suivant.</div>
+    <div style="grid-column:1/-1">${W.map((w,i)=>`<div class="wall" data-w="${w.id}"><b>${String.fromCharCode(65+i)}</b>
+      <input inputmode="decimal" data-wf="l" value="${esc(w.l)}" placeholder="long. (m)">
+      ${i<W.length-1?`<select data-wf="r">${ROPTS.map(o=>`<option value="${o[0]}" ${(w.r||'D90')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select>
+      ${(w.r==='X'||w.r==='Y')?`<input inputmode="decimal" data-wf="deg" value="${esc(w.deg)}" placeholder="°">`:'<span></span>'}`:'<span class="ret">↩ retour au point de départ</span>'}
+      <button class="x" data-act="delW">×</button></div>`).join('')}</div>
+    <div class="row" style="grid-column:1/-1"><button class="btn f" data-act="addW">＋ Mur suivant</button></div>
+    <div class="prev" data-prev></div>
+    <div class="zs" data-zs style="grid-column:1/-1"></div>
+  </div>`;
+}
 function zoneHTML(z){
+  if(z.t==='murs')return mursHTML(z);
   const t=z.t||'rect',P=TYPES[t].p;
   return `<div class="zone" data-z="${z.id}">
     <input class="zlab" data-zf="l" value="${esc(z.l)}" placeholder="Mur / libellé">
-    <select class="zt" data-zf="t">${Object.keys(TYPES).map(k=>`<option value="${k}" ${k===t?'selected':''}>${TYPES[k].n}</option>`).join('')}</select>
+    <select class="zt" data-zf="t">${Object.keys(TYPES).filter(k=>k!=='murs').map(k=>`<option value="${k}" ${k===t?'selected':''}>${TYPES[k].n}</option>`).join('')}</select>
     <button class="x zx" data-act="delZ">×</button>
     <input inputmode="decimal" data-zf="a" value="${esc(z.a)}" placeholder="${P[0]}">
     <input inputmode="decimal" data-zf="b" value="${esc(z.b)}" placeholder="${P[1]}">
@@ -250,6 +319,9 @@ function refresh(){
       const z=p.z.find(x=>x.id===ze.dataset.z);if(!z)return;
       const v=zoneSurf(z);
       const er=zoneErr(z);ze.querySelector('[data-zs]').innerHTML=(z.s===-1?`<span class="neg">déduction − ${fmt(Math.abs(v))} m²</span>`:`${fmt(v)} m²`)+(er?` <span class="err">⚠ ${er}</span>`:'');
+      if(z.t==='murs'){const c=polyCalc(z);ze.querySelector('[data-prev]').innerHTML=polySVG(c);
+        if(c.complete){const cm=Math.round(c.gap*100);ze.querySelector('[data-zs]').innerHTML+=` — fermeture : écart ${cm} cm`+(cm>5?' <span class="err">⚠ vérifier mesures/angles</span>':' ✓')}
+        else ze.querySelector('[data-zs]').innerHTML+=' <span class="err">(incomplet : 3 murs minimum)</span>';}
     });
   });
   document.querySelectorAll('[data-a]').forEach(el=>{
@@ -285,6 +357,11 @@ document.addEventListener('input',e=>{
       const z=p.z.find(x=>x.id===ze.dataset.z);z[t.dataset.zf]=t.value;
       if(t.dataset.zf==='t'){save();render();return}
     }
+    if(ze&&t.dataset.wf){
+      const z=p.z.find(x=>x.id===ze.dataset.z),we=t.closest('[data-w]'),w=z.w.find(x=>x.id===we.dataset.w);
+      w[t.dataset.wf]=t.value;
+      if(t.dataset.wf==='r'){save();render();return}
+    }
     save();refresh();return;
   }
   const ae=t.closest('[data-a]');
@@ -299,11 +376,16 @@ document.addEventListener('click',e=>{
   const act=b.dataset.act;
   const pe=b.closest('[data-p]');
   const p=pe&&d.pieces.find(x=>x.id===pe.dataset.p);
+  const zid=(b.closest('[data-z]')||{dataset:{}}).dataset.z;const pid=p&&p.id;
+  const nw=()=>({id:uid(),l:'',r:'D90',deg:''});
   const nz=(l,s,t)=>({id:uid(),l:l||'',a:'',b:'',c:'',t:t||'rect',s:s||1});
   if(act==='addP'){d.pieces.push({id:uid(),n:'',h:'',pp:false,off:false,z:[nz()]});}
   else if(act==='addCourantes'){['Entrée','Séjour','Dégagement','Chambre 1','Chambre 2','Cuisine','Salle de bain','Wc'].forEach(n=>d.pieces.push({id:uid(),n,h:'',pp:false,off:false,z:[nz()]}))}
   else if(act==='addZ')p.z.push(nz());
   else if(act==='addDed')p.z.push(nz('Gaine / déduction',-1));
+  else if(act==='addMurs'){const z=nz('',1,'murs');z.w=[nw(),nw(),nw(),nw()];p.z.push(z)}
+  else if(act==='addW'){p.z.find(x=>x.id===zid).w.push(nw())}
+  else if(act==='delW'){const z=p.z.find(x=>x.id===zid),id=b.closest('[data-w]').dataset.w;z.w=z.w.filter(x=>x.id!==id)}
   else if(act==='addPan')p.z.push(nz('Pan coupé (angle)',-1,'tri'));
   else if(act==='addTri')p.z.push(nz('Partie oblique',1,'tri3'));
   else if(act==='addSous')p.z.push(nz('Partie H<1,80',-1));
@@ -317,14 +399,26 @@ document.addEventListener('click',e=>{
     const els=document.querySelectorAll(act==='addA'?'#annexes [data-af=l]':(act==='addP'?'#pieces .piece:last-child [data-pf=n]':'.piece[data-p="'+(p&&p.id)+'"] .zone:last-child [data-zf=l]'));
     const last=els[els.length-1];if(last)last.focus();
   }
+  if(act==='addMurs'||act==='addW'||act==='delW'){
+    const zs=document.querySelectorAll('.piece[data-p="'+pid+'"] .zone.murs');
+    const ze=act==='addMurs'?zs[zs.length-1]:document.querySelector('.zone[data-z="'+zid+'"]');
+    if(ze&&act!=='delW'){const ws=ze.querySelectorAll('.wall [data-wf=l]');const f=act==='addMurs'?ws[0]:ws[ws.length-1];if(f)f.focus()}
+  }
 });
 
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'||e.target.dataset.wf!=='l')return;
+  e.preventDefault();
+  const we=e.target.closest('.wall'),nx=we.nextElementSibling;
+  if(nx&&nx.classList.contains('wall'))nx.querySelector('[data-wf=l]').focus();
+  else e.target.closest('[data-z]').querySelector('[data-act=addW]').click();
+});
 /* ---------- menu / export ---------- */
 function recapText(d){
   const T=totals(d);
   let s=`${d.mode==='carrez'?'MESURAGE LOI CARREZ':'MESURAGE LOI BOUTIN'}\n${d.adresse}${d.lot?' – lot '+d.lot:''}${d.etage?' – '+d.etage:''}\nPropriétaire : ${d.proprietaire}\nDate : ${d.date}\n\n`;
   d.pieces.forEach(p=>{const i=pieceInfo(d,p);s+=`${p.n||'—'}${p.h?' (H '+p.h+' m)':''} : ${(i.exclu||p.off)?'exclue':fmt(i.s)+' m²'}\n`;
-    p.z.forEach(z=>{if(z.a||z.b)s+=`   ${z.s===-1?'−':'+'} ${z.l||''} [${TYPES[z.t||'rect'].n}] ${z.a} ; ${z.b}${z.c?' ; '+z.c:''} = ${fmt(zoneSurf(z))}\n`})});
+    p.z.forEach(z=>{if(z.a||z.b||z.t==='murs')s+=`   ${z.s===-1?'−':'+'} ${z.l||''} [${TYPES[z.t||'rect'].n}] ${dims(z).filter(Boolean).join(' ; ')} = ${fmt(zoneSurf(z))}\n`})});
   s+=`\nTOTAL ${d.mode==='carrez'?'surface privative':'surface habitable'} : ${fmt(T.t)} m²\n`;
   if(d.annexes.length){s+='\nAnnexes non comptées :\n';d.annexes.forEach(a=>s+=`${a.l||'Annexe'} : ${fmt(annexeSurf(a))} m²\n`)}
   if(d.notes)s+='\nNotes : '+d.notes+'\n';
@@ -333,7 +427,7 @@ function recapText(d){
 function csv(d){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
   const L=[['Mode',d.mode==='carrez'?'Carrez':'Boutin'],['Adresse',d.adresse],['Lot',d.lot],['Etage/porte',d.etage],['Propriétaire',d.proprietaire],['Donneur d\'ordre',d.client],['Date',d.date],[],['Pièce','H sous plafond','Libellé','Type','Dim 1','Dim 2','Dim 3','Signe','Surface m²','Total pièce m²']];
-  d.pieces.forEach(p=>{const i=pieceInfo(d,p);p.z.forEach((z,k)=>L.push([k?'':p.n,k?'':p.h,z.l,TYPES[z.t||'rect'].n,z.a,z.b,z.c||'',z.s===-1?'-':'+',fmt(zoneSurf(z)),k?'':((i.exclu||p.off)?'exclue':fmt(i.s))]))});
+  d.pieces.forEach(p=>{const i=pieceInfo(d,p);p.z.forEach((z,k)=>L.push([k?'':p.n,k?'':p.h,z.l,TYPES[z.t||'rect'].n,...dims(z),z.s===-1?'-':'+',fmt(zoneSurf(z)),k?'':((i.exclu||p.off)?'exclue':fmt(i.s))]))});
   L.push([],['TOTAL','','','','','','','','',fmt(totals(d).t)]);
   d.annexes.forEach(a=>L.push(['Annexe (non comptée)','',a.l,'Rectangle L×l',a.a,a.b,'','',fmt(annexeSurf(a)),'']));
   return '\ufeff'+L.map(r=>r.map(q).join(';')).join('\r\n');
