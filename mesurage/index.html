@@ -29,7 +29,10 @@ input,select,textarea{width:100%;font-size:16px;padding:8px;border:1px solid var
 .piece.excl{background:#fff5f4;border-color:#e8b9b5}
 .ph{display:grid;grid-template-columns:1fr 84px auto;gap:6px;align-items:end}
 .psurf{font-weight:700;font-size:17px;color:var(--pri);text-align:right;white-space:nowrap;padding-bottom:8px}
-.zone{display:grid;grid-template-columns:1.25fr 74px 74px 60px 36px;gap:5px;margin-top:6px;align-items:center}
+.zone{display:grid;grid-template-columns:1fr 1fr 1fr 34px;gap:5px;margin-top:8px;align-items:center;border-top:1px dashed var(--line);padding-top:6px}
+.zone .zlab{grid-column:1/3}.zone .zt{grid-column:3}.zone .zx{grid-column:4}
+.zone.ann{grid-template-columns:1.2fr 1fr 1fr 80px 34px;border-top:0;padding-top:0}
+.err{color:var(--red)}
 .zone input,.zone select{padding:7px 5px;font-size:15px}
 .zone .zl{grid-column:1/-1;display:flex;gap:5px;font-size:12px;color:var(--mut)}
 .zs{font-size:13px;color:var(--mut);text-align:right;grid-column:1/-1;margin-top:-2px}
@@ -101,12 +104,28 @@ function num(s){
 }
 const r2=v=>Math.round((v+Number.EPSILON)*100)/100;
 const fmt=v=>r2(v).toFixed(2).replace('.',',');
-function zoneSurf(z){
-  const a=num(z.a),b=num(z.b);
-  if(isNaN(a)||isNaN(b))return 0;
-  let s=a*b; if(z.t==='tri')s/=2;
-  return (z.s===-1?-1:1)*s;
+const TYPES={
+ rect:{n:'Rectangle L×l',p:['L (m)','l (m)',null]},
+ tri:{n:'Triangle base×h÷2',p:['base (m)','hauteur (m)',null]},
+ tri3:{n:'Triangle 3 côtés',p:['côté 1','côté 2','côté 3']},
+ trap:{n:'Trapèze',p:['grande base','petite base','hauteur']}
+};
+function zoneErr(z){
+  const t=z.t||'rect',a=num(z.a),b=num(z.b),c=num(z.c);
+  if(t==='tri3'&&!isNaN(a)&&!isNaN(b)&&!isNaN(c)&&(a+b<=c||a+c<=b||b+c<=a))return 'triangle impossible';
+  return '';
 }
+function zoneRaw(z){
+  const t=z.t||'rect',a=num(z.a),b=num(z.b),c=num(z.c);
+  if(isNaN(a)||isNaN(b))return 0;
+  if(t==='rect')return a*b;
+  if(t==='tri')return a*b/2;
+  if(isNaN(c))return 0;
+  if(t==='trap')return (a+b)/2*c;
+  if(t==='tri3'){if(zoneErr(z))return 0;const s=(a+b+c)/2;return Math.sqrt(Math.max(0,s*(s-a)*(s-b)*(s-c)))}
+  return 0;
+}
+function zoneSurf(z){return (z.s===-1?-1:1)*zoneRaw(z)}
 function pieceInfo(d,p){
   const h=num(p.h);
   const exclu = d.mode==='carrez' && !isNaN(h) && h<1.8; // H < 1,80 m : exclue
@@ -129,7 +148,7 @@ const NOMS=['Entrée','Séjour','Salon','Dégagement','Couloir','Chambre 1','Cha
 
 function hintText(d){
   return d.mode==='carrez'
-   ?'<b>Loi Carrez</b> (vente en copropriété) : surface privative du lot = somme des surfaces de planchers closes et couvertes, après déduction des murs, cloisons, marches, cages d\'escalier, gaines, embrasures de portes et fenêtres. <b>On exclut</b> les parties de hauteur &lt; 1,80 m, caves, garages, stationnements, balcons, terrasses, loggias, vérandas, combles non aménagés. Une pièce dont la hauteur est &lt; 1,80 m est exclue automatiquement ; pour une partie sous pente, utilisez « H&lt;1,80 » (déduction).'
+   ?'<b>Loi Carrez</b> (vente en copropriété) : surface privative du lot = somme des surfaces de planchers closes et couvertes, après déduction des murs, cloisons, marches, cages d\'escalier, gaines, embrasures de portes et fenêtres. <b>On exclut</b> les parties de hauteur &lt; 1,80 m, caves, garages, stationnements, balcons, terrasses, loggias, vérandas, combles non aménagés. Une pièce dont la hauteur est &lt; 1,80 m est exclue automatiquement ; pour une partie sous pente, utilisez « H&lt;1,80 » (déduction). <b>Murs obliques :</b> découpez la pièce en rectangles + triangles ; pour un triangle, mesurez ses 3 côtés au télémètre (« Triangle 3 côtés »). Un angle coupé se retire avec « Pan coupé ».'
    :'<b>Loi Boutin</b> (location vide ou meublée) : surface habitable = planchers après déduction des murs, cloisons, marches, cages d\'escalier, gaines, embrasures. <b>On exclut</b> les parties de hauteur &lt; 1,80 m, combles non aménagés, caves, sous-sols, remises, garages, terrasses, loggias, balcons, séchoirs extérieurs, vérandas, locaux communs et autres dépendances (à noter en annexes). Cochez « pièce principale » pour contrôler 9 m² / 2,20 m.';
 }
 
@@ -181,6 +200,8 @@ function pieceHTML(d,p){
     <div class="warn" data-pw></div>
     <div class="row noprint">
       <button class="btn" data-act="addZ">＋ Mesure</button>
+      <button class="btn" data-act="addTri">＋ Triangle (mur oblique)</button>
+      <button class="btn" data-act="addPan">− Pan coupé</button>
       <button class="btn" data-act="addDed">− Gaine / déduction</button>
       <button class="btn" data-act="addSous">− H&lt;1,80</button>
       <button class="btn" data-act="offP">${p.off?'Réintégrer':'Exclure'}</button>
@@ -189,17 +210,19 @@ function pieceHTML(d,p){
   </div>`;
 }
 function zoneHTML(z){
+  const t=z.t||'rect',P=TYPES[t].p;
   return `<div class="zone" data-z="${z.id}">
-    <input data-zf="l" value="${esc(z.l)}" placeholder="Mur / libellé">
-    <input inputmode="decimal" data-zf="a" value="${esc(z.a)}" placeholder="L (m)">
-    <input inputmode="decimal" data-zf="b" value="${esc(z.b)}" placeholder="${z.t==='tri'?'h (m)':'l (m)'}">
-    <select data-zf="t"><option value="rect" ${z.t!=='tri'?'selected':''}>L×l</option><option value="tri" ${z.t==='tri'?'selected':''}>½ tri</option></select>
-    <button class="x" data-act="delZ">×</button>
-    <div class="zs" data-zs></div>
+    <input class="zlab" data-zf="l" value="${esc(z.l)}" placeholder="Mur / libellé">
+    <select class="zt" data-zf="t">${Object.keys(TYPES).map(k=>`<option value="${k}" ${k===t?'selected':''}>${TYPES[k].n}</option>`).join('')}</select>
+    <button class="x zx" data-act="delZ">×</button>
+    <input inputmode="decimal" data-zf="a" value="${esc(z.a)}" placeholder="${P[0]}">
+    <input inputmode="decimal" data-zf="b" value="${esc(z.b)}" placeholder="${P[1]}">
+    ${P[2]?`<input inputmode="decimal" data-zf="c" value="${esc(z.c)}" placeholder="${P[2]}">`:'<span></span>'}
+    <div class="zs" data-zs style="grid-column:1/-1"></div>
   </div>`;
 }
 function annexeHTML(a){
-  return `<div class="zone" data-a="${a.id}">
+  return `<div class="zone ann" data-a="${a.id}">
     <input data-af="l" list="annTypes" value="${esc(a.l)}" placeholder="Cave, balcon…">
     <input inputmode="decimal" data-af="a" value="${esc(a.a)}" placeholder="L (m)">
     <input inputmode="decimal" data-af="b" value="${esc(a.b)}" placeholder="l (m)">
@@ -226,7 +249,7 @@ function refresh(){
     el.querySelectorAll('[data-z]').forEach(ze=>{
       const z=p.z.find(x=>x.id===ze.dataset.z);if(!z)return;
       const v=zoneSurf(z);
-      ze.querySelector('[data-zs]').innerHTML=z.s===-1?`<span class="neg">− ${fmt(Math.abs(v))} m²</span>`:`${fmt(v)} m²`;
+      const er=zoneErr(z);ze.querySelector('[data-zs]').innerHTML=(z.s===-1?`<span class="neg">déduction − ${fmt(Math.abs(v))} m²</span>`:`${fmt(v)} m²`)+(er?` <span class="err">⚠ ${er}</span>`:'');
     });
   });
   document.querySelectorAll('[data-a]').forEach(el=>{
@@ -260,7 +283,7 @@ document.addEventListener('input',e=>{
     const ze=t.closest('[data-z]');
     if(ze&&t.dataset.zf){
       const z=p.z.find(x=>x.id===ze.dataset.z);z[t.dataset.zf]=t.value;
-      if(t.dataset.zf==='t')ze.querySelector('[data-zf=b]').placeholder=t.value==='tri'?'h (m)':'l (m)';
+      if(t.dataset.zf==='t'){save();render();return}
     }
     save();refresh();return;
   }
@@ -276,11 +299,13 @@ document.addEventListener('click',e=>{
   const act=b.dataset.act;
   const pe=b.closest('[data-p]');
   const p=pe&&d.pieces.find(x=>x.id===pe.dataset.p);
-  const nz=(l,s)=>({id:uid(),l:l||'',a:'',b:'',t:'rect',s:s||1});
+  const nz=(l,s,t)=>({id:uid(),l:l||'',a:'',b:'',c:'',t:t||'rect',s:s||1});
   if(act==='addP'){d.pieces.push({id:uid(),n:'',h:'',pp:false,off:false,z:[nz()]});}
   else if(act==='addCourantes'){['Entrée','Séjour','Dégagement','Chambre 1','Chambre 2','Cuisine','Salle de bain','Wc'].forEach(n=>d.pieces.push({id:uid(),n,h:'',pp:false,off:false,z:[nz()]}))}
   else if(act==='addZ')p.z.push(nz());
   else if(act==='addDed')p.z.push(nz('Gaine / déduction',-1));
+  else if(act==='addPan')p.z.push(nz('Pan coupé (angle)',-1,'tri'));
+  else if(act==='addTri')p.z.push(nz('Partie oblique',1,'tri3'));
   else if(act==='addSous')p.z.push(nz('Partie H<1,80',-1));
   else if(act==='offP')p.off=!p.off;
   else if(act==='delP'){if(confirm('Supprimer cette pièce ?'))d.pieces=d.pieces.filter(x=>x!==p);else return}
@@ -288,7 +313,7 @@ document.addEventListener('click',e=>{
   else if(act==='addA')d.annexes.push({id:uid(),l:'',a:'',b:''});
   else if(act==='delA'){const id=b.closest('[data-a]').dataset.a;d.annexes=d.annexes.filter(x=>x.id!==id)}
   save();render();
-  if(act==='addP'||act==='addZ'||act==='addDed'||act==='addSous'||act==='addA'){
+  if(act==='addP'||act==='addZ'||act==='addDed'||act==='addSous'||act==='addPan'||act==='addTri'||act==='addA'){
     const els=document.querySelectorAll(act==='addA'?'#annexes [data-af=l]':(act==='addP'?'#pieces .piece:last-child [data-pf=n]':'.piece[data-p="'+(p&&p.id)+'"] .zone:last-child [data-zf=l]'));
     const last=els[els.length-1];if(last)last.focus();
   }
@@ -299,7 +324,7 @@ function recapText(d){
   const T=totals(d);
   let s=`${d.mode==='carrez'?'MESURAGE LOI CARREZ':'MESURAGE LOI BOUTIN'}\n${d.adresse}${d.lot?' – lot '+d.lot:''}${d.etage?' – '+d.etage:''}\nPropriétaire : ${d.proprietaire}\nDate : ${d.date}\n\n`;
   d.pieces.forEach(p=>{const i=pieceInfo(d,p);s+=`${p.n||'—'}${p.h?' (H '+p.h+' m)':''} : ${(i.exclu||p.off)?'exclue':fmt(i.s)+' m²'}\n`;
-    p.z.forEach(z=>{if(z.a||z.b)s+=`   ${z.s===-1?'−':'+'} ${z.l||''} ${z.a} × ${z.b}${z.t==='tri'?' ÷2':''} = ${fmt(zoneSurf(z))}\n`})});
+    p.z.forEach(z=>{if(z.a||z.b)s+=`   ${z.s===-1?'−':'+'} ${z.l||''} [${TYPES[z.t||'rect'].n}] ${z.a} ; ${z.b}${z.c?' ; '+z.c:''} = ${fmt(zoneSurf(z))}\n`})});
   s+=`\nTOTAL ${d.mode==='carrez'?'surface privative':'surface habitable'} : ${fmt(T.t)} m²\n`;
   if(d.annexes.length){s+='\nAnnexes non comptées :\n';d.annexes.forEach(a=>s+=`${a.l||'Annexe'} : ${fmt(annexeSurf(a))} m²\n`)}
   if(d.notes)s+='\nNotes : '+d.notes+'\n';
@@ -307,10 +332,10 @@ function recapText(d){
 }
 function csv(d){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const L=[['Mode',d.mode==='carrez'?'Carrez':'Boutin'],['Adresse',d.adresse],['Lot',d.lot],['Etage/porte',d.etage],['Propriétaire',d.proprietaire],['Donneur d\'ordre',d.client],['Date',d.date],[],['Pièce','H sous plafond','Libellé','Type','L','l/h','Signe','Surface m²','Total pièce m²']];
-  d.pieces.forEach(p=>{const i=pieceInfo(d,p);p.z.forEach((z,k)=>L.push([k?'':p.n,k?'':p.h,z.l,z.t==='tri'?'triangle':'rect',z.a,z.b,z.s===-1?'-':'+',fmt(zoneSurf(z)),k?'':((i.exclu||p.off)?'exclue':fmt(i.s))]))});
-  L.push([],['TOTAL','','','','','','','',fmt(totals(d).t)]);
-  d.annexes.forEach(a=>L.push(['Annexe (non comptée)','',a.l,'rect',a.a,a.b,'',fmt(annexeSurf(a)),'']));
+  const L=[['Mode',d.mode==='carrez'?'Carrez':'Boutin'],['Adresse',d.adresse],['Lot',d.lot],['Etage/porte',d.etage],['Propriétaire',d.proprietaire],['Donneur d\'ordre',d.client],['Date',d.date],[],['Pièce','H sous plafond','Libellé','Type','Dim 1','Dim 2','Dim 3','Signe','Surface m²','Total pièce m²']];
+  d.pieces.forEach(p=>{const i=pieceInfo(d,p);p.z.forEach((z,k)=>L.push([k?'':p.n,k?'':p.h,z.l,TYPES[z.t||'rect'].n,z.a,z.b,z.c||'',z.s===-1?'-':'+',fmt(zoneSurf(z)),k?'':((i.exclu||p.off)?'exclue':fmt(i.s))]))});
+  L.push([],['TOTAL','','','','','','','','',fmt(totals(d).t)]);
+  d.annexes.forEach(a=>L.push(['Annexe (non comptée)','',a.l,'Rectangle L×l',a.a,a.b,'','',fmt(annexeSurf(a)),'']));
   return '\ufeff'+L.map(r=>r.map(q).join(';')).join('\r\n');
 }
 function download(name,txt,type){
